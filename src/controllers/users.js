@@ -73,7 +73,7 @@ export const updateUser = async (req, res) => {
 
     // insertando las condiciones del role
 
-    if(!role !== undefined) {
+    if(role !== undefined) {
       if(!["user", "admin"].includes(role)){
         return res.status(400).json({ error: "El rol debe ser 'user' o 'admin'" });
       }
