@@ -11,6 +11,10 @@ const transporter = nodemailer.createTransport({
 });
 
 export async function sendMail(to, subject, htmlContent) {
+  if (process.env.NODE_ENV === "test"){
+    return{ messageId: "test-mocñ-id"};
+  }
+  
   try {
     const mailOptions = {
       from: process.env.MAIL_FROM || '"No Reply"<noreply@crudspi.com>',
