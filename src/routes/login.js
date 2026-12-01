@@ -1,6 +1,6 @@
 import express from 'express';
 import { login } from '../controllers/login.js';
-import rateLimit from 'express-rate-limit';
+import { verificarToken } from '../middlewares/auth.js';
 
 const router = express.Router();
 
@@ -16,5 +16,11 @@ const loginLimiter = rateLimit({
 
 router.post('/api/login', login, loginLimiter); 
 
+router.get("/api/me", verificarToken, (req, res) => {
+    return res.status(200).json({
+        user: req.usuario,
+        role: req.usuario.role,
+    });
+});
 
 export default router;
