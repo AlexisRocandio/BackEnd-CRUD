@@ -42,6 +42,7 @@ describe("Autenticación (POST /api/login)", () => {
 
     expect(res.status).toBe(200);
     expect(res.body).toHaveProperty("token");
+
     adminToken = res.body.token;
   });
 
