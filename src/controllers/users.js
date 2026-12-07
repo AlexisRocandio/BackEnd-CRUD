@@ -87,17 +87,44 @@ export const createUser = async (req, res) => {
 
 export const updateUser = async (req, res) => {
   try {
-    const { name, email, password } = req.body;
-
-    const changes = {};
-    if (name) changes.name = name;
-    if (email) changes.email = email;
-    if (password) changes.password = await encryptPassword(password);
+    const { name, email, password, role } = req.body;
 
     const user = await usersCrud.findByPk(req.params.id);
 
     if (!user) {
       return res.status(404).json({ error: "Usuario no encontrado" });
+    }
+    const changes = {};
+    if (name) changes.name = name;
+    if (email) changes.email = email;
+    if (password) changes.password = await encryptPassword(password);
+
+    // insertando las condiciones del role
+
+    if(!role !== undefined) {
+      if(!["user", "admin"].includes(role)){
+        return res.status(400).json({ error: "El rol debe ser 'user' o 'admin'" });
+      }
+
+      //El admin no puede quitarse su rol
+
+      if(Number(req.params.id) === req.usuario.id && role === "user" ){
+        return res.status(400).json({ error: "NO PUEDE HACER CAMBIO DE SU PROPIO ROL",
+        });
+      }
+
+      // El sistema no puede quedarse sin administrador.
+      if(user.rol === "admin" && role === "user"){
+        const totalAdmins = await usersCrud.count({
+          where: {role: "admin"},
+        });
+
+        if(totalAdmins <= 1) {
+          return res.status(400).json({error: "SE NECESITA AL MENOS UN ADMINISTRADOR",
+          });
+        }
+      }
+      changes.role = role;
     }
 
     await user.update(changes);
