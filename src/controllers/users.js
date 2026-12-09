@@ -2,12 +2,33 @@ import usersCrud from "../models/users.js";
 import { encryptPassword } from "../utils/password.js";
 import { sendWelcomeEmail } from "../utils/sendEmail.js";
 
-export const getUsers = async (_req, res) => {
+export const getUsers = async (req, res) => {
   try {
-    const users = await usersCrud.findAll({
-      attributes: { exclude: ["password"] },
+    const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+    const limit = Math.max(1, parseInt(req.query.limit, 10) || 10);
+    const offset = (page - 1) * limit;
+    const search = (req.query.search || "").trim();
+
+    const where = search ? {
+      [Op.or]: [
+        { name: { [Op.iLike]: `%${search}%` } },
+        { email: { [Op.iLike]: `%${search}%` } },
+      ],
+    } : {};
+
+    const { count, rows } = await usersCrud.findAndCountAll({
+      where,
+      atributes: { exclude: ["password"] },
+      limit,
+      offset,
+      order: [["id", "ASC"]],
     });
-    res.status(200).json(users);
+    res.status(200).json({
+      total: count,
+      page,
+      limit,
+      data: rows,
+    });
   } catch (error) {
     console.error("Error al obtener usuarios:", error);
     res.status(500).json({ error: "Error al obtener usuarios" });
@@ -16,11 +37,18 @@ export const getUsers = async (_req, res) => {
 
 export const createUser = async (req, res) => {
   try {
-    const { name, email, password, role } = req.body;
+    const { name, email, password, role, acceptTerms } = req.body;
 
     if (!name || !email || !password) {
       return res.status(400).json({
         error: "Todos los campos son obligatorios (name, email, password)",
+      });
+    }
+    const isAdminCreating = req.usuario?.role === "admin";
+
+    if(!isAdminCreating && acceptTerms !== true){
+      return res.status(400).json({
+        error: "No se han aceptado los terminos y condiciones",
       });
     }
 
@@ -59,17 +87,44 @@ export const createUser = async (req, res) => {
 
 export const updateUser = async (req, res) => {
   try {
-    const { name, email, password } = req.body;
-
-    const changes = {};
-    if (name) changes.name = name;
-    if (email) changes.email = email;
-    if (password) changes.password = await encryptPassword(password);
+    const { name, email, password, role } = req.body;
 
     const user = await usersCrud.findByPk(req.params.id);
 
     if (!user) {
       return res.status(404).json({ error: "Usuario no encontrado" });
+    }
+    const changes = {};
+    if (name) changes.name = name;
+    if (email) changes.email = email;
+    if (password) changes.password = await encryptPassword(password);
+
+    // insertando las condiciones del role
+
+    if(role !== undefined) {
+      if(!["user", "admin"].includes(role)){
+        return res.status(400).json({ error: "El rol debe ser 'user' o 'admin'" });
+      }
+
+      //El admin no puede quitarse su rol
+
+      if(Number(req.params.id) === req.usuario.id && role === "user" ){
+        return res.status(400).json({ error: "NO PUEDE HACER CAMBIO DE SU PROPIO ROL",
+        });
+      }
+
+      // El sistema no puede quedarse sin administrador.
+      if(user.rol === "admin" && role === "user"){
+        const totalAdmins = await usersCrud.count({
+          where: {role: "admin"},
+        });
+
+        if(totalAdmins <= 1) {
+          return res.status(400).json({error: "SE NECESITA AL MENOS UN ADMINISTRADOR",
+          });
+        }
+      }
+      changes.role = role;
     }
 
     await user.update(changes);
